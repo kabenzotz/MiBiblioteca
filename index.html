@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mi Biblioteca</title>
+<style>
+  :root { --bg:#f5f5f3; --panel:#fff; --line:#ddd; --text:#222; --muted:#777; --accent:#4a6fa5; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  button, input, select { font: inherit; }
+  button { cursor:pointer; border:1px solid var(--line); background:var(--panel); border-radius:6px; padding:6px 10px; }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .hidden { display:none !important; }
+
+  /* Login */
+  #login { display:flex; flex-direction:column; align-items:center; justify-content:center; height:100vh; gap:16px; }
+
+  /* Biblioteca */
+  header { display:flex; align-items:center; gap:12px; padding:10px 16px; background:var(--panel); border-bottom:1px solid var(--line); }
+  header h1 { font-size:18px; margin:0; white-space:nowrap; }
+  header input[type=search] { flex:1; padding:6px 10px; border:1px solid var(--line); border-radius:6px; }
+  #layout { display:flex; min-height:calc(100vh - 53px); }
+  aside { width:190px; flex-shrink:0; background:var(--panel); border-right:1px solid var(--line); padding:12px 8px; }
+  aside h2 { font-size:12px; color:var(--muted); margin:0 0 8px 6px; font-weight:500; }
+  aside button { display:block; width:100%; text-align:left; border:none; background:none; padding:6px 8px; border-radius:6px; }
+  aside button.sel { background:#e6edf7; color:var(--accent); font-weight:600; }
+  main { flex:1; padding:16px; }
+  #grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(var(--cover-min, 110px), 1fr)); gap:10px; }
+  .card { cursor:pointer; }
+  .cover { aspect-ratio:2/3; border-radius:6px; display:flex; align-items:center; justify-content:center; font-size:40px; color:#fff; font-weight:600; box-shadow:0 1px 3px rgba(0,0,0,.2); }
+  .card .t { font-size:13px; font-weight:500; margin-top:6px; line-height:1.3; }
+  .card .a { font-size:12px; color:var(--muted); }
+  .status { font-size:13px; color:var(--muted); margin-bottom:10px; }
+
+  /* Ficha */
+  #detail { display:flex; gap:24px; padding:24px; max-width:800px; }
+  #detail .cover { width:130px; height:195px; flex-shrink:0; align-self:flex-start; font-size:40px; overflow:hidden; }
+  #detail .cover img { width:100%; height:100%; object-fit:cover; display:block; }
+  #detail .meta div { margin-bottom:8px; }
+  #detail .meta b { display:inline-block; width:90px; color:var(--muted); font-weight:500; }
+  #detail .actions { display:flex; gap:8px; margin-top:16px; flex-wrap:wrap; }
+
+  /* Lector */
+  #reader { position:fixed; inset:0; background:#fff; z-index:10; display:flex; flex-direction:column; }
+  #reader.sepia { background:#f4ecd8; } #reader.dark { background:#1e1e1e; color:#ddd; }
+  #rbar { display:flex; align-items:center; gap:8px; padding:8px 12px; border-bottom:1px solid var(--line); background:inherit; }
+  #rbar .title { flex:1; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #viewer { flex:1; position:relative; }
+  #viewer .zone { position:absolute; top:0; bottom:0; width:30%; z-index:5; }
+  #zoneL { left:0; } #zoneR { right:0; }
+  #zoneC { position:absolute; top:0; bottom:0; left:30%; right:30%; z-index:5; }
+  #toc { position:absolute; top:0; left:0; bottom:0; width:260px; background:var(--panel); color:var(--text); overflow:auto; border-right:1px solid var(--line); z-index:20; padding:8px; }
+  #toc button { display:block; width:100%; text-align:left; border:none; background:none; padding:6px; }
+  #settings { position:absolute; top:52px; right:12px; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:12px; z-index:20; display:flex; flex-direction:column; gap:8px; }
+  #rfoot { display:flex; align-items:center; gap:8px; padding:6px 12px; border-top:1px solid var(--line); font-size:13px; }
+  #progress { flex:1; }
+  #msg { position:fixed; bottom:12px; left:50%; transform:translateX(-50%); background:#333; color:#fff; padding:8px 14px; border-radius:6px; font-size:13px; z-index:99; }
+  @media (max-width:700px){
+    header { flex-wrap:wrap; }
+    header h1 { font-size:16px; }
+    header input[type=search] { flex:1 1 100%; order:3; }
+    #layout { flex-direction:column; }
+    aside { width:100%; border-right:none; border-bottom:1px solid var(--line); padding:6px 8px; }
+    aside h2 { display:none; }
+    #genres { display:flex; gap:4px; overflow-x:auto; white-space:nowrap; }
+    aside button { display:inline-block; width:auto; flex-shrink:0; }
+    main { padding:10px; }
+    #grid { gap:10px; }
+  }
+  #pick { position:fixed; inset:0; background:rgba(0,0,0,.5); display:flex; align-items:center; justify-content:center; z-index:100; padding:16px; }
+  .pickbox { background:#fff; color:#222; border-radius:10px; max-width:500px; width:100%; max-height:85vh; overflow:auto; padding:16px; }
+  .pickitem { display:block; width:100%; text-align:left; margin-bottom:6px; padding:10px; }
+</style>
+</head>
+<body>
+
+<!-- Pantalla de conexión -->
+<div id="login">
+  <h1>Mi Biblioteca</h1>
+  <p>Conecta tu cuenta de Dropbox para ver la carpeta CALIBRE.</p>
+  <button class="primary" id="btnConnect">Conectar con Dropbox</button>
+</div>
+
+<!-- Biblioteca -->
+<div id="libraryView" class="hidden">
+  <header>
+    <h1>Mi Biblioteca</h1>
+    <input type="search" id="search" placeholder="Buscar por título o autor...">
+    <label style="font-size:13px;white-space:nowrap;display:flex;align-items:center;gap:6px">Portadas <input type="range" id="coverSize" min="60" max="220" step="5" style="width:90px"></label>
+    <button id="btnUpload">Subir libro</button>
+    <input type="file" id="fileInput" class="hidden" multiple accept=".epub,.mobi,.azw3,.pdf,.txt,.html,.md,.fb2,.rtf,.doc,.docx,.cbz,.cbr,.djvu,.lit,.lrf,.pdb,.snb,.prc">
+    <button id="btnLogout">Salir</button>
+  </header>
+  <div id="layout">
+    <aside>
+      <h2>GÉNEROS</h2>
+      <div id="genres"></div>
+    </aside>
+    <main>
+      <div class="status" id="status"></div>
+      <div id="grid"></div>
+    </main>
+  </div>
+</div>
+
+<!-- Ficha de libro -->
+<div id="detailView" class="hidden">
+  <header>
+    <button id="btnBack">← Volver</button>
+    <h1 id="detailHeader"></h1>
+  </header>
+  <div id="detail"></div>
+</div>
+
+<!-- Lector -->
+<div id="reader" class="hidden">
+  <div id="rbar">
+    <button id="btnCloseReader">← Biblioteca</button>
+    <div class="title" id="readerTitle"></div>
+    <button id="btnToc">Índice</button>
+    <button id="btnBookmark">Marcador</button>
+    <button id="btnSettings">Ajustes</button>
+  </div>
+  <div id="viewer">
+    <div id="book-render" style="position:absolute;inset:0"></div>
+    <div class="zone" id="zoneL"></div>
+    <div class="zone" id="zoneR"></div>
+    <div id="zoneC"></div>
+    <div id="toc" class="hidden"></div>
+    <div id="settings" class="hidden">
+      <label>Tamaño de letra
+        <select id="fontSize">
+          <option value="90%">Pequeña</option>
+          <option value="110%" selected>Normal</option>
+          <option value="130%">Grande</option>
+          <option value="150%">Muy grande</option>
+        </select>
+      </label>
+      <label>Fondo
+        <select id="theme">
+          <option value="light">Claro</option>
+          <option value="sepia">Sepia</option>
+          <option value="dark">Oscuro</option>
+        </select>
+      </label>
+      <label>Interlineado
+        <select id="lineHeight">
+          <option value="1.3">Ajustado</option>
+          <option value="1.6" selected>Normal</option>
+          <option value="1.9">Amplio</option>
+        </select>
+      </label>
+    </div>
+  </div>
+  <div id="rfoot">
+    <button id="btnPrev">◀</button>
+    <div id="progress"></div>
+    <button id="btnNext">▶</button>
+  </div>
+</div>
+
+<div id="pick" class="hidden"></div>
+<div id="msg" class="hidden"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/epubjs@0.3.93/dist/epub.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
+<script>
+// ===== CONFIGURACIÓN =====
+const APP_KEY = "qzo6nhdjz78vfwf";
+const LIBRARY_ROOT = "/Aplicaciones/MiBiblioteca/CALIBRE";
+const GENRES = ["Novela","Novela histórica","Novela negra","Thriller","Ciencia ficción","Fantasía","Terror","Romance","Historia","Biografía","Ensayo","Poesía","Teatro","Infantil y juvenil","Cómic","No ficción general"];
+const BOOK_EXT = /\.(epub|mobi|azw3|pdf|txt|html?|md|fb2|rtf|docx?|cbz|cbr|djvu|lit|lrf|pdb|snb|prc)$/i;
+
+// ===== ESTADO =====
+let books = [];
+let activeGenre = "Todos";
+let currentBook = null;
+let rendition = null;
+let epubBook = null;
+let accessToken = null;
+let tokenExpiresAt = 0;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const COLORS = ["#8e5ea2","#2a9d8f","#e76f51","#e9a23b","#457b9d","#c0392b","#6a994e","#7b4ea3"];
+const colorFor = s => COLORS[[...s].reduce((a,c)=>a+c.charCodeAt(0),0) % COLORS.length];
+const store = {
+  get(k, d){ try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+  set(k, v){ localStorage.setItem(k, JSON.stringify(v)); }
+};
+function toast(text){ const m=$("msg"); m.textContent=text; m.classList.remove("hidden"); clearTimeout(toast.t); toast.t=setTimeout(()=>m.classList.add("hidden"),2500); }
+
+// ===== OAUTH (PKCE) =====
+const REDIRECT = location.origin + location.pathname; // debe coincidir EXACTAMENTE con la URI de Dropbox (con o sin / final)
+function b64url(buf){ return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""); }
+
+async function connect(){
+  const verifier = b64url(crypto.getRandomValues(new Uint8Array(48)));
+  const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+  sessionStorage.setItem("pkce_verifier", verifier);
+  const url = "https://www.dropbox.com/oauth2/authorize?" + new URLSearchParams({
+    client_id: APP_KEY, response_type: "code", code_challenge: challenge,
+    code_challenge_method: "S256", token_access_type: "offline", redirect_uri: REDIRECT
+  });
+  location.href = url;
+}
+
+async function handleRedirect(){
+  const code = new URLSearchParams(location.search).get("code");
+  if(!code) return false;
+  const body = new URLSearchParams({ code, grant_type:"authorization_code", client_id:APP_KEY,
+    code_verifier: sessionStorage.getItem("pkce_verifier"), redirect_uri: REDIRECT });
+  const r = await fetch("https://api.dropboxapi.com/oauth2/token", { method:"POST", body });
+  const j = await r.json();
+  if(!j.refresh_token){ alert("Dropbox no devolvió sesión.\n" + JSON.stringify(j) + "\nURL: " + location.href); history.replaceState({}, "", REDIRECT); return false; }
+  store.set("refresh_token", j.refresh_token);
+  history.replaceState({}, "", REDIRECT);
+  return true;
+}
+
+async function getToken(force = false){
+  if(!force && accessToken && Date.now() < tokenExpiresAt - 60000) return accessToken;
+  const refresh = store.get("refresh_token", null);
+  if(!refresh) throw new Error("NO_CONECTADO");
+  const r = await fetch("https://api.dropboxapi.com/oauth2/token", { method:"POST",
+    body: new URLSearchParams({ grant_type:"refresh_token", refresh_token:refresh, client_id:APP_KEY }) });
+  const j = await r.json().catch(() => ({}));
+  if(!r.ok || !j.access_token){
+    if(j.error === "invalid_grant"){ // acceso revocado: hay que volver a conectar
+      localStorage.removeItem("refresh_token");
+      accessToken = null;
+      throw new Error("NO_CONECTADO");
+    }
+    throw new Error("No se pudo renovar el acceso a Dropbox (" + (j.error || r.status) + ")");
+  }
+  accessToken = j.access_token;
+  tokenExpiresAt = Date.now() + (j.expires_in || 14400) * 1000;
+  return accessToken;
+}
+
+// ===== DROPBOX API =====
+async function rpc(endpoint, body, isRetry = false){
+  const r = await fetch("https://api.dropboxapi.com/2/" + endpoint, {
+    method:"POST", headers:{ Authorization:"Bearer " + await getToken(), "Content-Type":"application/json" },
+    body: JSON.stringify(body) });
+  if(r.status === 401 && !isRetry){ await getToken(true); return rpc(endpoint, body, true); }
+  if(!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+async function listBooks(){
+  let res = await rpc("files/list_folder", { path: LIBRARY_ROOT, recursive:true });
+  let entries = [...res.entries];
+  while(res.has_more){ res = await rpc("files/list_folder/continue", { cursor: res.cursor }); entries.push(...res.entries); }
+  const covers = new Set(entries.filter(x => x.name.toLowerCase() === "cover.jpg").map(x => x.path_lower));
+  return entries.filter(e => e[".tag"]==="file" && BOOK_EXT.test(e.name)).map(e => {
+    const parts = e.path_display.split("/");
+    return { path: e.path_display, name: e.name, author: (parts.slice(LIBRARY_ROOT.split("/").length).length >= 3) ? parts[LIBRARY_ROOT.split("/").length] : "Sin autor",
+      size: e.size, ext: e.name.split(".").pop().toUpperCase(),
+      title: (parts[parts.length-2] || e.name.replace(BOOK_EXT,"")).replace(/ \(\d+\)$/, ""),
+      cover: covers.has(e.path_lower.slice(0, e.path_lower.lastIndexOf("/")) + "/cover.jpg") ? e.path_display.slice(0, e.path_display.lastIndexOf("/")) + "/cover.jpg" : "" };
+  });
+}
+
+async function downloadFile(path){
+  const r = await fetch("https://content.dropboxapi.com/2/files/download", { method:"POST",
+    headers:{ Authorization:"Bearer " + await getToken(), "Dropbox-API-Arg": JSON.stringify({ path }) } });
+  if(!r.ok) throw new Error("No se pudo descargar");
+  return r.blob();
+}
+
+async function uploadFile(file){
+  const bookFolder = file.name.replace(BOOK_EXT, "");
+  const searchTitle = bookFolder.replace(/ \(\d+\)$/, "");
+  toast("Buscando " + searchTitle + "...");
+  const { cands, log } = await buscarCandidatos(searchTitle);
+  let meta = null;
+  if(cands.length === 1) meta = cands[0];
+  else if(cands.length > 1) meta = await elegirResultado(cands, searchTitle);
+  else alert("No encuentro resultados para «" + searchTitle + "».\n\n" + log.join("\n"));
+  let author = meta && meta.author ? meta.author.split(",")[0].trim() : "";
+  if(!author) author = prompt("¿Cuál es el autor?", "Sin autor") || "Sin autor";
+  author = author.replace(/[\/\\]/g, "-");
+  const path = `${LIBRARY_ROOT}/${author}/${bookFolder}/${file.name}`;
+  const r = await fetch("https://content.dropboxapi.com/2/files/upload", { method:"POST",
+    headers:{ Authorization:"Bearer " + await getToken(), "Content-Type":"application/octet-stream",
+      "Dropbox-API-Arg": JSON.stringify({ path, mode:"add", autorename:true }) }, body: file });
+  if(!r.ok) throw new Error("Error al subir " + file.name);
+  return { ...(await r.json()), author, bookFolder, meta };
+}
+
+async function uploadBytes(path, body, contentType){
+  const r = await fetch("https://content.dropboxapi.com/2/files/upload", { method:"POST",
+    headers:{ Authorization:"Bearer " + await getToken(), "Content-Type":"application/octet-stream",
+      "Dropbox-API-Arg": JSON.stringify({ path, mode:"overwrite", autorename:false }) }, body });
+  if(!r.ok) throw new Error("Error guardando " + path.split("/").pop());
+  return r.json();
+}
+
+// ===== METADATOS Y PORTADA (Open Library, con respaldo en Google Books) =====
+// Limpia el nombre del archivo y genera varias formas de buscarlo
+function candidatosTitulo(raw){
+  const limpio = s => s.replace(/_/g, " ")
+    .replace(/\[[^\]]*\]|\([^)]*\)|\{[^}]*\}/g, " ")
+    .replace(/\b(z-?lib(rary)?|1lib|libgen)(\.\w+)?\b/gi, " ")
+    .replace(/\b97[89]\d{10}\b|\b\d{9}[\dXx]\b/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/^[\s\-–—:,.]+|[\s\-–—:,.]+$/g, "")
+    .trim();
+  const full = limpio(raw.replace(/\.[^.]+$/, ""));
+  const out = new Set();
+  if(full) out.add(full);
+  for(const sep of [" - ", " – ", " — ", ": "]){
+    if(full.includes(sep)) full.split(sep).forEach(p => { const c = p.trim(); if(c.length > 2) out.add(c); });
+  }
+  return [...out];
+}
+
+async function fetchOpenLibrary(q, n = 5, soloEs = false){
+  const p = new URLSearchParams({ q, limit:String(n), fields:"key,title,author_name,first_publish_year,cover_i,subject,isbn,language" });
+  if(soloEs) p.set("language", "spa");
+  const r = await fetch("https://openlibrary.org/search.json?" + p);
+  if(!r.ok) throw new Error("HTTP " + r.status);
+  return ((await r.json()).docs || []).map(d => ({ source:"Open Library", key:d.key || "", title:d.title || "",
+    author:(d.author_name||[]).join(", "), year:d.first_publish_year || "", isbn:(d.isbn||[])[0] || "",
+    subjects:(d.subject||[]).slice(0,15), coverId:d.cover_i || null, lang:(d.language||[])[0] || "" }));
+}
+
+async function fetchGoogleBooks(q, n = 5, soloEs = false){
+  const p = new URLSearchParams({ maxResults:String(n), q });
+  if(soloEs) p.set("langRestrict", "es");
+  const r = await fetch("https://www.googleapis.com/books/v1/volumes?" + p);
+  if(!r.ok) throw new Error("HTTP " + r.status);
+  return ((await r.json()).items || []).map(v => { const i = v.volumeInfo;
+    return { source:"Google Books", title:i.title || "", author:(i.authors||[]).join(", "), year:(i.publishedDate||"").slice(0,4),
+      isbn:((i.industryIdentifiers||[])[0]||{}).identifier || "", subjects:i.categories || [], description:i.description || "",
+      thumb:(i.imageLinks && i.imageLinks.thumbnail || "").replace("http://","https://"), lang:i.language || "" }; });
+}
+
+// Devuelve hasta 8 candidatos para el título. Prioriza español: primero busca
+// en Open Library y Google Books restringido a español; solo si no hay nada, amplía a cualquier idioma.
+async function buscarCandidatos(titleRaw){
+  const cands = candidatosTitulo(titleRaw);
+  const log = [];
+  const vistos = new Set(); const out = [];
+  const add = m => { const k = (m.title + "|" + m.author).toLowerCase(); if(m.title && !vistos.has(k)){ vistos.add(k); out.push(m); } };
+  for(const soloEs of [true, false]){
+    if(out.length) break;
+    for(const c of cands){
+      try { const r = await fetchOpenLibrary(c, 5, soloEs); log.push("Open Library " + (soloEs ? "(es) " : "") + "«" + c + "»: " + r.length); r.forEach(add); }
+      catch(e){ log.push("Open Library «" + c + "»: error " + e.message); }
+    }
+    for(const c of cands){
+      try { const r = await fetchGoogleBooks(c, 5, soloEs); log.push("Google Books " + (soloEs ? "(es) " : "") + "«" + c + "»: " + r.length); r.forEach(add); }
+      catch(e){ log.push("Google Books «" + c + "»: error " + e.message); }
+    }
+  }
+  const esES = m => m.lang === "es" || m.lang === "spa";
+  out.sort((a,b) => (esES(b) ? 1 : 0) - (esES(a) ? 1 : 0));
+  return { cands: out.slice(0, 8), log };
+}
+
+// La sinopsis de Open Library está en otra llamada: se pide solo para el libro elegido
+// Heurística: ¿el texto parece español?
+function esEspanol(t){
+  const es = (t.match(/\b(el|la|los|las|de|que|y|en|un|una|por|con|para|del|se|su|al|más)\b/gi) || []).length;
+  const en = (t.match(/\b(the|and|of|to|in|is|with|for|that|his|her|by|its|are)\b/gi) || []).length;
+  return es >= en;
+}
+
+// Traduce al español con el servicio de traducción de Google (sin clave). Si falla, deja el original.
+async function traducirAEspanol(texto){
+  if(!texto || esEspanol(texto)) return { texto, traducido:false };
+  try {
+    const frases = texto.split(/(?<=[.!?])\s+/);
+    const trozos = []; let actual = "";
+    for(const f of frases){
+      if((actual + " " + f).length > 900){ trozos.push(actual); actual = f; }
+      else actual = actual ? actual + " " + f : f;
+    }
+    if(actual) trozos.push(actual);
+    const partes = [];
+    for(const t of trozos){
+      const r = await fetch("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=es&dt=t&q=" + encodeURIComponent(t));
+      if(!r.ok) throw new Error("HTTP " + r.status);
+      partes.push((await r.json())[0].map(x => x[0]).join(""));
+    }
+    return { texto: partes.join(" "), traducido:true };
+  } catch(e){ console.warn(e); return { texto, traducido:false }; }
+}
+
+async function completarDescripcion(c){
+  if(!c.description && c.key){
+    try {
+      const w = await fetch("https://openlibrary.org/works/" + c.key.replace("/works/","") + ".json");
+      if(w.ok){ const wj = await w.json(); c.description = typeof wj.description === "string" ? wj.description : (wj.description && wj.description.value) || ""; }
+    } catch(e){ console.warn(e); }
+  }
+  if(c.description){
+    const t = await traducirAEspanol(c.description);
+    c.description = t.texto;
+    c.traduccion = t.traducido ? "Sinopsis traducida automáticamente" : "";
+  }
+  return c;
+}
+
+// Muestra la lista para que el usuario elija. Devuelve el elegido o null.
+function elegirResultado(lista, titulo){
+  return new Promise(resolve => {
+    const box = $("pick");
+    box.innerHTML = '<div class="pickbox"><h3 style="margin:0 0 4px">Elige el libro</h3>'
+      + '<p style="font-size:13px;color:var(--muted);margin:0 0 10px">Resultados para "' + esc(titulo) + '"</p>'
+      + lista.map((m,i) => '<button class="pickitem" data-i="' + i + '"><b>' + esc(m.title) + '</b><br><span style="color:var(--muted);font-size:13px">'
+          + esc(m.author || "Autor desconocido") + (m.year ? " · " + esc(m.year) : "") + " · " + esc(m.source) + '</span></button>').join("")
+      + '<button id="pickNone" style="margin-top:8px">Ninguno</button></div>';
+    box.classList.remove("hidden");
+    const cerrar = v => { box.classList.add("hidden"); box.innerHTML = ""; resolve(v); };
+    box.querySelectorAll(".pickitem").forEach(b => b.onclick = () => cerrar(lista[+b.dataset.i]));
+    $("pickNone").onclick = () => cerrar(null);
+  });
+}
+
+// Convierte los temas de Open Library / Google Books en uno de los géneros de la app
+const REGLAS_GENERO = [
+  [/historical fiction|novela hist/i, "Novela histórica"],
+  [/science fiction|ciencia ficci|sci-fi/i, "Ciencia ficción"],
+  [/fantas/i, "Fantasía"],
+  [/horror|terror/i, "Terror"],
+  [/romance|amor/i, "Romance"],
+  [/thriller|suspense|suspenso/i, "Thriller"],
+  [/crime|detective|mystery|misterio|negra/i, "Novela negra"],
+  [/poetry|poes/i, "Poesía"],
+  [/drama|plays|teatro/i, "Teatro"],
+  [/comic|cómic|graphic novel|manga/i, "Cómic"],
+  [/biograph/i, "Biografía"],
+  [/histor/i, "Historia"],
+  [/essay|ensayo/i, "Ensayo"],
+  [/juvenile|children|young adult|infantil|juvenil/i, "Infantil y juvenil"],
+  [/nonfiction|non-fiction|no ficci/i, "No ficción general"],
+  [/fiction|novel|novela|ficci/i, "Novela"]
+];
+function generoDesde(temas){
+  const texto = (temas || []).join(" | ");
+  const regla = REGLAS_GENERO.find(([re]) => re.test(texto));
+  return regla ? regla[1] : "";
+}
+
+async function descargarPortada(meta){
+  const urls = [];
+  if(meta.coverId) urls.push("https://covers.openlibrary.org/b/id/" + meta.coverId + "-L.jpg?default=false");
+  if(meta.thumb) urls.push(meta.thumb);
+  for(const u of urls){
+    try { const r = await fetch(u); if(r.ok){ const b = await r.blob(); if(b.size > 2000) return b; } } catch(e){}
+  }
+  return null;
+}
+
+// Guarda cover.jpg y metadata.json dentro de la carpeta del libro en Dropbox
+async function enriquecerLibro(folder, meta){
+  if(!meta) return "Sin datos en internet";
+  await completarDescripcion(meta);
+  if(!meta.genre) meta.genre = generoDesde(meta.subjects);
+  const cover = await descargarPortada(meta);
+  if(cover) await uploadBytes(folder + "/cover.jpg", cover, "image/jpeg");
+  const info = { ...meta, fetchedAt: new Date().toISOString() };
+  delete info.coverId; delete info.thumb; delete info.key;
+  await uploadBytes(folder + "/metadata.json", new Blob([JSON.stringify(info, null, 2)], { type:"application/json" }));
+  return (cover ? "portada y " : "") + "metadatos guardados (" + meta.source + ")";
+}
+
+// Borra la carpeta del libro en Dropbox y limpia los datos locales asociados
+async function borrarLibro(b){
+  const folder = b.path.slice(0, b.path.lastIndexOf("/"));
+  await rpc("files/delete_v2", { path: folder });
+  books = books.filter(x => x.path !== b.path);
+  for(const k of ["genres","pos","bookmarks"]){ const all = store.get(k, {}); delete all[b.path]; store.set(k, all); }
+}
+// ===== BIBLIOTECA =====
+async function loadLibrary(){
+  $("status").textContent = "Cargando biblioteca...";
+  try { books = await listBooks(); } catch(e){
+    let info = "";
+    try { const root = await rpc("files/list_folder", { path: "" }); info = root.entries.map(x => x.name).join(", ") || "(carpeta vacía)"; }
+    catch(e2){ info = "no se pudo leer la raíz: " + e2.message; }
+    $("status").textContent = "No encuentro " + LIBRARY_ROOT + ". Dentro de la app hay: " + info;
+    return;
+  }
+  renderGenres(); renderGrid();
+  await loadDbGenres();
+  renderGenres(); renderGrid();
+}
+
+function bookGenre(b){ return store.get("genres", {})[b.path] || b.dbGenre || ""; }
+
+// Lee metadata.db de Calibre (etiquetas) y asigna a cada libro el primer género que coincida con nuestra lista
+async function loadDbGenres(){
+  try {
+    const SQL = await initSqlJs({ locateFile: f => "https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/" + f });
+    const buf = await (await downloadFile(LIBRARY_ROOT + "/metadata.db")).arrayBuffer();
+    const db = new SQL.Database(new Uint8Array(buf));
+    const res = db.exec(`SELECT books.path, tags.name FROM books
+      JOIN books_tags_link ON books.id = books_tags_link.book
+      JOIN tags ON tags.id = books_tags_link.tag`);
+    const byFolder = {};
+    const norm = s => String(s).replace(/ \(\d+\)$/, "").toLowerCase();
+    if(res.length) for(const [p, tag] of res[0].values){
+      const key = norm(p);
+      const g = GENRES.find(x => x.toLowerCase() === String(tag).toLowerCase());
+      if(g && !byFolder[key]) byFolder[key] = g;
+    }
+    db.close();
+    books.forEach(b => { const rel = b.path.slice(LIBRARY_ROOT.length + 1, b.path.lastIndexOf("/")); b.dbGenre = byFolder[norm(rel)] || ""; });
+    window.dbGenreInfo = books.filter(b => b.dbGenre).length + " con género de Calibre";
+  } catch(e){ window.dbGenreInfo = "géneros no leídos: " + e.message; console.warn(e); }
+}
+
+function renderGenres(){
+  const all = ["Todos", ...GENRES, "Sin género"];
+  $("genres").innerHTML = all.map(g => `<button data-g="${esc(g)}" class="${g===activeGenre?"sel":""}">${esc(g)}</button>`).join("");
+  $("genres").querySelectorAll("button").forEach(b => b.onclick = () => { activeGenre = b.dataset.g; renderGenres(); renderGrid(); });
+}
+
+function renderGrid(){
+  const q = $("search").value.trim().toLowerCase();
+  const list = books.filter(b => {
+    if(activeGenre !== "Todos"){
+      const g = bookGenre(b) || "Sin género";
+      if(g !== activeGenre) return false;
+    }
+    return !q || b.title.toLowerCase().includes(q) || b.author.toLowerCase().includes(q);
+  });
+  $("status").textContent = `${list.length} de ${books.length} libros` + (window.dbGenreInfo ? " · " + window.dbGenreInfo : "");
+  $("grid").innerHTML = list.map(b => `
+    <div class="card" data-p="${esc(b.path)}">
+      <div class="cover" data-cp="${esc(b.cover || "")}" style="background:${colorFor(b.title)}">${esc(b.title.charAt(0).toUpperCase())}</div>
+      <div class="t">${esc(b.title)}</div>
+      <div class="a">${esc(b.author)}</div>
+    </div>`).join("");
+  $("grid").querySelectorAll(".card").forEach(c => c.onclick = () => showDetail(books.find(b => b.path === c.dataset.p)));
+  $("grid").querySelectorAll(".cover[data-cp]").forEach(async el => {
+    const p = el.dataset.cp; if(!p) return;
+    try { const r = await rpc("files/get_temporary_link", { path: p });
+      el.innerHTML = `<img src="${r.link}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:6px">`;
+    } catch(e){}
+  });
+}
+
+// ===== FICHA =====
+function showDetail(b){
+  currentBook = b;
+  show("detailView");
+  $("detailHeader").textContent = b.title;
+  const g = bookGenre(b);
+  $("detail").innerHTML = `
+    <div class="cover" style="background:${colorFor(b.title)}">${esc(b.title.charAt(0).toUpperCase())}</div>
+    <div>
+      <div class="meta">
+        <div><b>Título</b> ${esc(b.title)}</div>
+        <div><b>Autor</b> ${esc(b.author)}</div>
+        <div><b>Género</b> <select id="genreSel"><option value="">Sin género</option>${GENRES.map(x=>`<option ${x===g?"selected":""}>${esc(x)}</option>`).join("")}</select></div>
+        <div><b>Formato</b> ${esc(b.ext)}</div>
+        <div><b>Tamaño</b> ${(b.size/1048576).toFixed(1)} MB</div>
+        <div><b>Ruta</b> ${esc(b.path)}</div>
+      </div>
+      <div id="sinopsis" style="max-width:520px;margin-top:12px;font-size:14px;line-height:1.5"></div>
+      <div class="actions">
+        <button class="primary" id="btnRead" ${b.ext==="EPUB"?"":"disabled title='El lector solo abre EPUB'"}>Leer</button>
+        <button id="btnDownload">Descargar</button>
+        <button id="btnInfo">Buscar información</button>
+        <button id="btnDelete" style="color:#c0392b;border-color:#c0392b">Borrar</button>
+      </div>
+    </div>`;
+  $("genreSel").onchange = e => {
+    const all = store.get("genres", {});
+    if(e.target.value) all[b.path] = e.target.value; else delete all[b.path];
+    store.set("genres", all); renderGenres(); renderGrid();
+    toast("Género guardado");
+  };
+  if(b.cover){
+    rpc("files/get_temporary_link", { path: b.cover }).then(r => {
+      const c = $("detail").querySelector(".cover");
+      if(c) c.innerHTML = `<img src="${r.link}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:6px">`;
+    }).catch(() => {});
+  }
+  $("btnRead").onclick = () => openReader(b).catch(e => alert("No se pudo abrir el libro: " + e.message));
+  const carpeta = b.path.slice(0, b.path.lastIndexOf("/"));
+  downloadFile(carpeta + "/metadata.json").then(blob => blob.text()).then(t => {
+    const m = JSON.parse(t);
+    const extra = [m.year && ("Año: " + m.year), m.isbn && ("ISBN: " + m.isbn), m.source && ("Fuente: " + m.source), m.traduccion].filter(Boolean).join(" · ");
+    $("sinopsis").innerHTML = (m.description ? '<div style="white-space:pre-line">' + esc(m.description) + '</div>' : "")
+      + (extra ? '<div style="color:var(--muted);margin-top:8px">' + esc(extra) + '</div>' : "");
+    // Si el género sugerido no tiene dueño (ni Calibre ni elección tuya), se guarda para que
+    // el grupo de la barra lateral coincida con lo que muestra el desplegable
+    const guardados = store.get("genres", {});
+    if(m.genre && !b.dbGenre && !guardados[b.path]){
+      guardados[b.path] = m.genre;
+      store.set("genres", guardados);
+      b.genreFromMeta = true;
+      renderGenres(); renderGrid();
+    }
+    const sel = $("genreSel");
+    if(m.genre && sel && !sel.value) sel.value = bookGenre(b);
+  }).catch(() => {});
+
+  $("btnInfo").onclick = async () => {
+    toast("Buscando información...");
+    const { cands, log } = await buscarCandidatos(b.title);
+    if(!cands.length){ alert("No encuentro resultados para este libro.\n\n" + log.join("\n")); return; }
+    const elegido = await elegirResultado(cands, b.title);
+    if(!elegido) return;
+    const carpeta = b.path.slice(0, b.path.lastIndexOf("/"));
+    toast("Guardando...");
+    try { toast(await enriquecerLibro(carpeta, elegido)); } catch(e){ alert("Error al guardar: " + e.message); return; }
+    await loadLibrary();
+    const nb = books.find(x => x.path === b.path);
+    if(nb) showDetail(nb);
+  };
+
+  $("btnDelete").onclick = async () => {
+    const folder = b.path.slice(0, b.path.lastIndexOf("/"));
+    if(!confirm('¿Borrar "' + b.title + '" de Dropbox?\n\nSe borra la carpeta completa: ' + folder + '\nNo se puede deshacer.')) return;
+    try { await borrarLibro(b); } catch(e){ toast("No se pudo borrar: " + e.message); return; }
+    toast("Libro borrado");
+    show("libraryView"); renderGenres(); renderGrid();
+  };
+  $("btnDownload").onclick = async () => {
+    const blob = await downloadFile(b.path);
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = b.name; a.click();
+  };
+}
+
+// ===== LECTOR (epub.js) =====
+async function openReader(b){
+  if(typeof ePub === "undefined") throw new Error("no se cargó la librería del lector (revisa la conexión o los bloqueadores)");
+  show("reader");
+  $("readerTitle").textContent = b.title;
+  $("book-render").innerHTML = "";
+  const buf = await (await downloadFile(b.path)).arrayBuffer();
+  epubBook = ePub(buf);
+  rendition = epubBook.renderTo("book-render", { width:"100%", height:"100%", flow:"paginated", spread:"none" });
+  applySettings();
+  const saved = store.get("pos", {})[b.path];
+  await rendition.display(saved || undefined);
+
+  rendition.on("relocated", loc => {
+    const all = store.get("pos", {}); all[b.path] = loc.start.cfi; store.set("pos", all);
+    const pct = epubBook.locations && epubBook.locations.length ? Math.round(epubBook.locations.percentageFromCfi(loc.start.cfi)*100) : 0;
+    $("progress").textContent = pct ? pct + "%" : "";
+  });
+  epubBook.loaded.navigation.then(nav => {
+    $("toc").innerHTML = nav.toc.map((c,i) => `<button data-i="${i}">${esc(c.label.trim())}</button>`).join("");
+    $("toc").querySelectorAll("button").forEach((btn,i) => btn.onclick = () => { rendition.display(nav.toc[i].href); $("toc").classList.add("hidden"); });
+  });
+  epubBook.ready.then(() => epubBook.locations.generate(1000));
+}
+
+function applySettings(){
+  const s = store.get("reader", { size:"110%", theme:"light", lh:"1.6" });
+  $("fontSize").value = s.size; $("theme").value = s.theme; $("lineHeight").value = s.lh;
+  $("reader").className = s.theme === "light" ? "" : s.theme;
+  if(rendition){
+    rendition.themes.fontSize(s.size);
+    rendition.themes.override("line-height", s.lh);
+    const bg = { light:"#ffffff", sepia:"#f4ecd8", dark:"#1e1e1e" }[s.theme];
+    const fg = s.theme === "dark" ? "#ddd" : "#222";
+    rendition.themes.override("color", fg);
+    rendition.themes.override("background", bg);
+  }
+}
+function saveSettings(){
+  store.set("reader", { size:$("fontSize").value, theme:$("theme").value, lh:$("lineHeight").value });
+  applySettings();
+}
+
+// Zonas de toque: derecha avanza, izquierda retrocede, centro muestra u oculta la barra
+$("zoneR").onclick = () => rendition && rendition.next();
+$("zoneL").onclick = () => rendition && rendition.prev();
+$("zoneC").onclick = () => { $("rbar").classList.toggle("hidden"); $("rfoot").classList.toggle("hidden"); };
+document.addEventListener("keydown", e => {
+  if(e.target.tagName === "INPUT") return;
+  if(!$("reader").classList.contains("hidden")){
+    if(e.key === "ArrowRight") rendition.next();
+    if(e.key === "ArrowLeft") rendition.prev();
+  }
+});
+
+$("btnNext").onclick = () => rendition && rendition.next();
+$("btnPrev").onclick = () => rendition && rendition.prev();
+$("btnToc").onclick = () => $("toc").classList.toggle("hidden");
+$("btnSettings").onclick = () => $("settings").classList.toggle("hidden");
+$("fontSize").onchange = $("theme").onchange = $("lineHeight").onchange = saveSettings;
+$("btnBookmark").onclick = () => {
+  if(!rendition) return;
+  const loc = rendition.currentLocation();
+  const all = store.get("bookmarks", {}); const list = all[currentBook.path] || [];
+  list.push({ cfi: loc.start.cfi, date: new Date().toLocaleString("es-ES") });
+  all[currentBook.path] = list; store.set("bookmarks", all);
+  toast("Marcador guardado");
+};
+$("btnCloseReader").onclick = () => { if(epubBook){ epubBook.destroy(); epubBook = null; } show("libraryView"); };
+$("btnBack").onclick = () => show("libraryView");
+
+// ===== SUBIDA =====
+$("btnUpload").onclick = () => $("fileInput").click();
+$("fileInput").onchange = async e => {
+  for(const f of e.target.files){
+    try {
+      toast("Subiendo " + f.name + "...");
+      const res = await uploadFile(f);
+      const folder = res.path_display.slice(0, res.path_display.lastIndexOf("/"));
+      const resultado = await enriquecerLibro(folder, res.meta);
+      toast(res.bookFolder + ": " + resultado);
+    } catch(err){ toast(err.message); }
+  }
+  e.target.value = "";
+  loadLibrary();
+};
+
+// ===== NAVEGACIÓN Y ARRANQUE =====
+$("search").oninput = renderGrid;
+
+// Tamaño de portadas ajustable con el deslizador (se recuerda en el navegador)
+function applyCoverSize(v){ document.documentElement.style.setProperty("--cover-min", v + "px"); }
+const savedCover = store.get("coverSize", 110);
+$("coverSize").value = savedCover;
+applyCoverSize(savedCover);
+$("coverSize").oninput = e => { applyCoverSize(e.target.value); store.set("coverSize", +e.target.value); };
+$("btnConnect").onclick = connect;
+$("btnLogout").onclick = () => { localStorage.removeItem("refresh_token"); location.reload(); };
+
+function show(id){
+  ["login","libraryView","detailView","reader"].forEach(v => $(v).classList.toggle("hidden", v !== id));
+}
+
+(async function init(){
+  try {
+    if(await handleRedirect()){ show("libraryView"); loadLibrary(); return; }
+    if(store.get("refresh_token", null)){
+      show("libraryView");
+      try { await getToken(true); }
+      catch(e){
+        if(e.message === "NO_CONECTADO") { show("login"); return; }
+        $("status").textContent = "No se pudo conectar con Dropbox: " + e.message + ". Recarga la página para reintentar.";
+        return;
+      }
+      loadLibrary();
+    } else show("login");
+  } catch(err){
+    alert("Error al conectar: " + (err && err.message ? err.message : err));
+    history.replaceState({}, "", REDIRECT);
+    show("login");
+  }
+})();
+</script>
+</body>
+</html>
